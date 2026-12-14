@@ -1,6 +1,28 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import type { Booking } from '../../generated/prisma/client';
-import { BookingStatus } from '../../generated/prisma/enums';
+import { BookingStatus, ResourceType } from '../../generated/prisma/enums';
+
+export class BookingResourceDto {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ enum: ResourceType, enumName: 'ResourceType' })
+  type: ResourceType;
+
+  @ApiProperty({ example: 'Europe/Kyiv' })
+  timezone: string;
+}
+
+export class BookingUserDto {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  email: string;
+}
 
 export class BookingDto {
   @ApiProperty({ format: 'uuid' })
@@ -36,7 +58,18 @@ export class BookingDto {
   @ApiProperty()
   updatedAt: Date;
 
-  static from(b: Booking): BookingDto {
+  @ApiPropertyOptional({ type: BookingResourceDto, description: 'In lists and GET /bookings/:id' })
+  resource?: BookingResourceDto;
+
+  @ApiPropertyOptional({ type: BookingUserDto, description: 'Admin list only' })
+  user?: BookingUserDto;
+
+  static from(
+    b: Booking & {
+      resource?: { id: string; name: string; type: ResourceType; timezone: string };
+      user?: { id: string; email: string };
+    },
+  ): BookingDto {
     return {
       id: b.id,
       resourceId: b.resourceId,
@@ -49,6 +82,18 @@ export class BookingDto {
       cancelledBy: b.cancelledBy,
       createdAt: b.createdAt,
       updatedAt: b.updatedAt,
+      ...(b.resource && {
+        resource: { id: b.resource.id, name: b.resource.name, type: b.resource.type, timezone: b.resource.timezone },
+      }),
+      ...(b.user && { user: { id: b.user.id, email: b.user.email } }),
     };
   }
+}
+
+export class BookingPageDto {
+  @ApiProperty({ type: [BookingDto] })
+  items: BookingDto[];
+
+  @ApiProperty({ type: String, nullable: true })
+  nextCursor: string | null;
 }
