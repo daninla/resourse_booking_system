@@ -61,7 +61,7 @@ export class BookingsController {
     return this.bookings.listAll(query);
   }
 
-  @Get('my')
+  @Get('me')
   @ApiOperation({ summary: "The caller's bookings: upcoming (soonest first) or past (latest first)" })
   @ApiOkResponse({ type: BookingPageDto })
   @ApiBadRequestResponse({ type: ErrorResponseDto, description: 'VALIDATION_ERROR | INVALID_CURSOR' })
@@ -138,8 +138,8 @@ export class BookingsController {
 
   @Patch(':id')
   @ApiOperation({
-    summary: 'Reschedule a booking (author only)',
-    description: 'Atomic: the same booking moves to the new interval, or nothing changes.',
+    summary: 'Reschedule a booking (author only): new time and/or another resource',
+    description: 'Atomic: the same booking moves to the new interval (and resource), or nothing changes.',
   })
   @ApiOkResponse({ type: BookingDto })
   @ApiBadRequestResponse({ type: ErrorResponseDto, description: 'VALIDATION_ERROR' })

@@ -150,7 +150,7 @@ describe('GET /events/bookings (SSE, e2e)', () => {
         resourceId: roomId,
         startAt: at('12:00'),
         endAt: at('13:00'),
-        previous: { startAt: at('10:00'), endAt: at('11:00') },
+        previous: { resourceId: roomId, startAt: at('10:00'), endAt: at('11:00') },
       },
       { type: 'cancelled', bookingId: created.id, resourceId: roomId, startAt: at('12:00'), endAt: at('13:00') },
     ]);
@@ -166,6 +166,20 @@ describe('GET /events/bookings (SSE, e2e)', () => {
     const ok = (await (await api('POST', '/bookings', { resourceId: roomId, startAt: at('16:00'), endAt: at('17:00'), title: 'x' })).json()) as { id: string };
     await s.waitFor(1);
     expect(s.frames.map((f) => (f.data as { bookingId: string }).bookingId)).toEqual([ok.id]);
+  });
+
+  it('a move to another resource reaches subscribers of the old resource too', async () => {
+    const s = await openStream(`${base}/api/events/bookings?resourceId=${roomId}`, token);
+    streams.push(s);
+    const created = (await (await api('POST', '/bookings', { resourceId: roomId, startAt: at('11:00'), endAt: at('12:00'), title: 'x' })).json()) as { id: string };
+    expect((await api('PATCH', `/bookings/${created.id}`, { resourceId: otherRoomId, startAt: at('11:00'), endAt: at('12:00') })).status).toBe(200);
+    await s.waitFor(2);
+    expect(s.frames[1].data).toMatchObject({
+      type: 'rescheduled',
+      resourceId: otherRoomId,
+      previous: { resourceId: roomId, startAt: at('11:00') },
+    });
+    expect((await api('POST', `/bookings/${created.id}/cancel`)).status).toBe(200);
   });
 
   it('deactivating a resource streams a cancellation per affected booking', async () => {

@@ -14,7 +14,8 @@ export interface BookingEvent {
   resourceId: string;
   startAt: string;
   endAt: string;
-  previous?: { startAt: string; endAt: string };
+  /** Reschedule only: where the booking was before (resourceId differs when it moved to another resource). */
+  previous?: { resourceId: string; startAt: string; endAt: string };
 }
 
 /**
@@ -31,7 +32,7 @@ export class BookingEventsService implements OnModuleDestroy {
   }
 
   stream(resourceId?: string): Observable<BookingEvent> {
-    return this.subject.asObservable().pipe(filter((e) => !resourceId || e.resourceId === resourceId));
+    return this.subject.asObservable().pipe(filter((e) => !resourceId || e.resourceId === resourceId || e.previous?.resourceId === resourceId));
   }
 
   onModuleDestroy(): void {
@@ -42,7 +43,7 @@ export class BookingEventsService implements OnModuleDestroy {
 export function bookingEvent(
   type: BookingChange,
   b: { id: string; resourceId: string; startAt: Date; endAt: Date },
-  previous?: { startAt: Date; endAt: Date },
+  previous?: { resourceId: string; startAt: Date; endAt: Date },
 ): BookingEvent {
   return {
     type,
@@ -50,6 +51,12 @@ export function bookingEvent(
     resourceId: b.resourceId,
     startAt: b.startAt.toISOString(),
     endAt: b.endAt.toISOString(),
-    ...(previous && { previous: { startAt: previous.startAt.toISOString(), endAt: previous.endAt.toISOString() } }),
+    ...(previous && {
+      previous: {
+        resourceId: previous.resourceId,
+        startAt: previous.startAt.toISOString(),
+        endAt: previous.endAt.toISOString(),
+      },
+    }),
   };
 }

@@ -13,7 +13,9 @@
     "db:deploy": "prisma migrate deploy",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
     "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.e2e.config.js --runInBand",
-    "openapi:export": "tsc -p tsconfig.build.json && node dist/scripts/export-openapi.js ../web/openapi.json"
+    "openapi:export": "tsc -p tsconfig.build.json && node dist/scripts/export-openapi.js ../web/openapi.json",
+    "db:seed": "tsc -p tsconfig.build.json && node dist/scripts/seed.js",
+    "db:seed:reset": "tsc -p tsconfig.build.json && node dist/scripts/seed.js --reset"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",

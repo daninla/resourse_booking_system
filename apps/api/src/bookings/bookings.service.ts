@@ -16,6 +16,7 @@ import {
   assertValidInterval,
   assertWithinWorkingHours,
   MAX_ACTIVE_BOOKINGS_PER_USER,
+  MAX_BOOKING_MINUTES,
 } from './booking-rules';
 import { BookingDto, BookingPageDto } from './dto/booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
@@ -138,7 +139,10 @@ export class BookingsService {
       // Resource first (lock order), so read which one it is without locking the booking yet.
       const peek = await tx.booking.findUnique({ where: { id }, select: { resourceId: true } });
       if (!peek) throw notFound();
-      await this.lockBookableResource(tx, peek.resourceId, startAt, endAt);
+      // Only the target resource is locked: if the booking leaves a resource that is being
+      // deactivated, the booking row lock below orders the two transactions.
+      const resourceId = dto.resourceId ?? peek.resourceId;
+      await this.lockBookableResource(tx, resourceId, startAt, endAt);
 
       const current = await this.lockBooking(tx, id);
       this.policy.assertCanReschedule(actor, current);
@@ -153,7 +157,7 @@ export class BookingsService {
 
       const moved = await tx.booking.update({
         where: { id },
-        data: { startAt, endAt, ...(dto.title !== undefined && { title: dto.title }) },
+        data: { resourceId, startAt, endAt, ...(dto.title !== undefined && { title: dto.title }) },
       });
       await this.audit.record(tx, {
         actorId: actor.id,
@@ -161,8 +165,8 @@ export class BookingsService {
         entity: 'booking',
         entityId: id,
         payload: {
-          from: { startAt: current.startAt.toISOString(), endAt: current.endAt.toISOString() },
-          to: { startAt: moved.startAt.toISOString(), endAt: moved.endAt.toISOString() },
+          from: { resourceId: current.resourceId, startAt: current.startAt.toISOString(), endAt: current.endAt.toISOString() },
+          to: { resourceId: moved.resourceId, startAt: moved.startAt.toISOString(), endAt: moved.endAt.toISOString() },
         },
       });
       return { previous: current, updated: moved };
@@ -189,7 +193,9 @@ export class BookingsService {
 
     const where: Prisma.BookingWhereInput[] = [
       { userId: actor.id },
-      desc ? { endAt: { lte: now } } : { endAt: { gt: now } },
+      // `startAt >= now - max duration` is implied by `endAt > now`; spelled out, it lets the
+      // (user_id, start_at, id) index skip the whole history instead of filtering it.
+      desc ? { endAt: { lte: now } } : { endAt: { gt: now }, startAt: { gte: minusMaxDuration(now) } },
     ];
     if (query.status) where.push({ status: query.status });
     if (after) where.push(keysetAfter(after, desc));
@@ -210,7 +216,10 @@ export class BookingsService {
     if (query.resourceId) where.push({ resourceId: query.resourceId });
     if (query.userId) where.push({ userId: query.userId });
     if (query.status) where.push({ status: query.status });
-    if (query.from) where.push({ endAt: { gt: new Date(query.from) } });
+    if (query.from) {
+      const from = new Date(query.from);
+      where.push({ endAt: { gt: from }, startAt: { gte: minusMaxDuration(from) } }); // same index trick as listMine
+    }
     if (query.to) where.push({ startAt: { lt: new Date(query.to) } });
     if (after) where.push(keysetAfter(after, false));
 
@@ -270,6 +279,11 @@ function cursorOf(b: Booking): Record<string, string> {
 }
 
 /** (startAt, id) strictly after the cursor in ascending order, or strictly before it in descending. */
+/** No booking is longer than this, so `endAt > t` implies `startAt > t - MAX_BOOKING_MINUTES`. */
+function minusMaxDuration(t: Date): Date {
+  return new Date(t.getTime() - MAX_BOOKING_MINUTES * 60_000);
+}
+
 function keysetAfter(c: { startAt: string; id: string }, desc: boolean): Prisma.BookingWhereInput {
   const at = new Date(c.startAt);
   return desc

@@ -121,8 +121,46 @@ describe('Bookings: cancel, reschedule, lists (e2e)', () => {
       await as(bob).post('/bookings', { resourceId: roomId, startAt: at('10:00'), endAt: at('11:00'), title: 'x' }).expect(201);
       const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'booking.rescheduled' } });
       expect(audit.payload).toEqual({
-        from: { startAt: at('10:00').toISOString(), endAt: at('11:00').toISOString() },
-        to: { startAt: at('14:00').toISOString(), endAt: at('15:30').toISOString() },
+        from: { resourceId: roomId, startAt: at('10:00').toISOString(), endAt: at('11:00').toISOString() },
+        to: { resourceId: roomId, startAt: at('14:00').toISOString(), endAt: at('15:30').toISOString() },
+      });
+    });
+
+    describe('to another resource', () => {
+      const makeRoom = (data: object = {}) =>
+        prisma.resource.create({
+          data: { name: 'Room 2', type: 'ROOM', capacity: 4, workStart: time('09:00'), workEnd: time('18:00'), ...data },
+        });
+      const moveTo = (u: U, id: string, resourceId: string, from: string, to: string) =>
+        as(u).patch(`/bookings/${id}`, { resourceId, startAt: at(from).toISOString(), endAt: at(to).toISOString() });
+
+      it('moves the same row to the other resource; the old slot is freed; audited', async () => {
+        const other = await makeRoom();
+        const b = await insert(alice, at('10:00'), at('11:00'));
+        const res = await moveTo(alice, b.id, other.id, '10:00', '11:00').expect(200);
+        expect(res.body).toMatchObject({ id: b.id, resourceId: other.id, status: 'ACTIVE' });
+        await as(bob).post('/bookings', { resourceId: roomId, startAt: at('10:00'), endAt: at('11:00'), title: 'x' }).expect(201);
+        const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'booking.rescheduled' } });
+        expect(audit.payload).toMatchObject({ from: { resourceId: roomId }, to: { resourceId: other.id } });
+      });
+
+      it("onto a busy slot of the other resource → 409, nothing changes", async () => {
+        const other = await makeRoom();
+        await prisma.booking.create({
+          data: { resourceId: other.id, userId: bob.id, title: 't', startAt: at('10:00'), endAt: at('11:00') },
+        });
+        const b = await insert(alice, at('10:00'), at('11:00'));
+        expect((await moveTo(alice, b.id, other.id, '10:30', '11:30').expect(409)).body.code).toBe('BOOKING_OVERLAP');
+        expect((await prisma.booking.findUniqueOrThrow({ where: { id: b.id } })).resourceId).toBe(roomId);
+      });
+
+      it("the target's own working hours apply; inactive target → 409; unknown → 404", async () => {
+        const early = await makeRoom({ workStart: time('07:00'), workEnd: time('12:00') });
+        const b = await insert(alice, at('10:00'), at('11:00'));
+        expect((await moveTo(alice, b.id, early.id, '12:00', '13:00').expect(422)).body.code).toBe('OUTSIDE_WORKING_HOURS');
+        const inactive = await makeRoom({ isActive: false });
+        expect((await moveTo(alice, b.id, inactive.id, '10:00', '11:00').expect(409)).body.code).toBe('RESOURCE_INACTIVE');
+        await moveTo(alice, b.id, '7d0c4c1e-3b0a-4c39-9a52-0d0f6a3c2b11', '10:00', '11:00').expect(404);
       });
     });
 
@@ -202,7 +240,7 @@ describe('Bookings: cancel, reschedule, lists (e2e)', () => {
   });
 
   describe('lists', () => {
-    it('GET /bookings/my (upcoming): own, not ended, soonest first, with resource; pages without gaps', async () => {
+    it('GET /bookings/me (upcoming): own, not ended, soonest first, with resource; pages without gaps', async () => {
       const ids = [];
       for (const h of ['15:00', '09:00', '12:00', '10:00', '11:00']) {
         ids.push((await insert(alice, at(h), new Date(at(h).getTime() + 3600_000))).id);
@@ -216,7 +254,7 @@ describe('Bookings: cancel, reschedule, lists (e2e)', () => {
       let pages = 0;
       do {
         const qs: string = cursor ? `&cursor=${cursor}` : '';
-        const res = await as(alice).get(`/bookings/my?limit=2${qs}`).expect(200);
+        const res = await as(alice).get(`/bookings/me?limit=2${qs}`).expect(200);
         seen.push(...res.body.items);
         expect(res.body.items[0].resource).toEqual({ id: roomId, name: 'Room', type: 'ROOM', timezone: KYIV });
         cursor = res.body.nextCursor;
@@ -228,18 +266,18 @@ describe('Bookings: cancel, reschedule, lists (e2e)', () => {
       );
     });
 
-    it('GET /bookings/my?scope=past: ended ones, latest first; status filter', async () => {
+    it('GET /bookings/me?scope=past: ended ones, latest first; status filter', async () => {
       for (const n of [-3, -1, -2]) {
         const s = at('10:00', kyivDay(n));
         await insert(alice, s, new Date(s.getTime() + 3600_000));
       }
       const upcoming = await insert(alice, at('10:00'), at('11:00'), { status: 'CANCELLED', cancelledAt: new Date(), cancelledBy: alice.id });
 
-      const past = await as(alice).get('/bookings/my?scope=past').expect(200);
+      const past = await as(alice).get('/bookings/me?scope=past').expect(200);
       expect(past.body.items.map((b: { startAt: string }) => b.startAt)).toEqual(
         [-1, -2, -3].map((n) => at('10:00', kyivDay(n)).toISOString()),
       );
-      const cancelled = await as(alice).get('/bookings/my?status=CANCELLED').expect(200);
+      const cancelled = await as(alice).get('/bookings/me?status=CANCELLED').expect(200);
       expect(cancelled.body.items.map((b: { id: string }) => b.id)).toEqual([upcoming.id]);
     });
 
@@ -276,8 +314,8 @@ describe('Bookings: cancel, reschedule, lists (e2e)', () => {
     });
 
     it('bad cursor → 400 INVALID_CURSOR; bad scope → 400', async () => {
-      expect((await as(alice).get('/bookings/my?cursor=abc').expect(400)).body.code).toBe('INVALID_CURSOR');
-      await as(alice).get('/bookings/my?scope=all').expect(400);
+      expect((await as(alice).get('/bookings/me?cursor=abc').expect(400)).body.code).toBe('INVALID_CURSOR');
+      await as(alice).get('/bookings/me?scope=all').expect(400);
     });
   });
 });

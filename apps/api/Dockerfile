@@ -22,5 +22,6 @@ COPY --from=build /repo /repo
 WORKDIR /repo/apps/api
 EXPOSE 3000
 USER node
-# Apply pending migrations, then start. `migrate deploy` only runs committed migrations (never generates SQL).
-CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && exec node dist/main.js"]
+# Apply pending migrations, seed an empty database (demo data, skipped when there is any user), then start.
+# `migrate deploy` only runs committed migrations (never generates SQL).
+CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && node dist/scripts/seed.js --if-empty && exec node dist/main.js"]
