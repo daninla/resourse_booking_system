@@ -2,6 +2,7 @@ import { Body, Controller, INestApplication, Post } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { Public } from '../src/common/auth/public.decorator';
 import { extractDbError, SqlState } from '../src/prisma/db-error.mapper';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { configureApp } from '../src/setup-app';
@@ -12,6 +13,7 @@ import { resetDb, time } from './utils/db';
  * (Postgres → Prisma → dbErrorMapper → AllExceptionsFilter) is exercised before the real
  * booking endpoints exist. No DTO validation on purpose: the database must be the guard.
  */
+@Public()
 @Controller('__test')
 class RawWriteController {
   constructor(private readonly prisma: PrismaService) {}

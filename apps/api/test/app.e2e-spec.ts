@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { IsEmail, IsInt, Min } from 'class-validator';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { Public } from '../src/common/auth/public.decorator';
 import { configureApp, setupSwagger } from '../src/setup-app';
 
 class EchoDto {
@@ -15,6 +16,7 @@ class EchoDto {
 }
 
 /** Test-only endpoint to exercise the global ValidationPipe + error filter. */
+@Public()
 @Controller('__test')
 class EchoController {
   @Post('echo')

@@ -6,6 +6,7 @@ packages:
 onlyBuiltDependencies:
   - '@prisma/engines' # downloads the schema engine used by `prisma migrate`
   - prisma
+  - argon2 # picks the prebuilt native binary (node-gyp-build)
 
 ignoredBuiltDependencies:
   - '@parcel/watcher' # optional native watcher for nest --watch; falls back to polling
