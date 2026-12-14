@@ -31,8 +31,14 @@ services:
       JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
       REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-7}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
-    ports:
-      - '3000:3000'
+      # Only reachable through nginx (no published port), so exactly one trusted proxy hop.
+      TRUST_PROXY_HOPS: 1
+      LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-5}
+      LOGIN_RATE_WINDOW_SECONDS: ${LOGIN_RATE_WINDOW_SECONDS:-60}
+    # No published port on purpose: clients go through nginx (http://localhost:8080/api, docs at /api/docs),
+    # so nobody can bypass the proxy and forge X-Forwarded-For.
+    expose:
+      - '3000'
     depends_on:
       db:
         condition: service_healthy
