@@ -1,15 +1,20 @@
 import { expect, test } from '@playwright/test';
 
-test('landing page reaches the API through the same-origin /api proxy', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Бронювання ресурсів' })).toBeVisible();
-  await expect(page.getByTestId('api-status')).toContainText('API працює');
+test('health endpoint answers through the same-origin /api proxy', async ({ request }) => {
+  const res = await request.get('/api/health');
+  expect(res.ok()).toBe(true);
 });
 
-test('SPA fallback serves index.html for client-side routes', async ({ page }) => {
+test('protected routes redirect to the login page', async ({ page }) => {
+  await page.goto('/bookings');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByText('Вхід', { exact: true })).toBeVisible();
+});
+
+test('SPA fallback serves index.html for unknown client-side routes', async ({ page }) => {
   const res = await page.goto('/some/client/route');
   expect(res?.status()).toBe(200);
-  await expect(page.getByRole('heading', { name: 'Бронювання ресурсів' })).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
 });
 
 test('API errors through the proxy keep the unified JSON format', async ({ request }) => {
