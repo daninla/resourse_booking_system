@@ -18,5 +18,9 @@ export default defineConfig({
   test: {
     // Unit/component tests only; browser e2e in ./e2e is run by Playwright.
     include: ['src/**/*.test.{ts,tsx}'],
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
+    // Same zone as the server containers, so date formatting in tests is reproducible.
+    env: { TZ: 'UTC' },
   },
 });
