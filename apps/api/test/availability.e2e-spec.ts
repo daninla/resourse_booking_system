@@ -5,7 +5,7 @@ import { format } from 'date-fns';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { zonedTimeToInstant } from '../src/resources/availability';
+import { zonedTimeToInstant } from '../src/common/time/zoned-time';
 import { configureApp } from '../src/setup-app';
 import { resetDb, time } from './utils/db';
 

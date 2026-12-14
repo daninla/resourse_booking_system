@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ValidateBy } from 'class-validator';
-import { isCalendarDate } from '../availability';
+import { isCalendarDate } from '../../common/time/zoned-time';
 import { WorkingHoursDto } from './working-hours.dto';
 
 const SLOT_STATUSES = ['FREE', 'BOOKED', 'PAST', 'TOO_FAR'] as const;

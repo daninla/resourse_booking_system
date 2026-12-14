@@ -1,4 +1,5 @@
-import { buildSlots, isCalendarDate, workingDayBounds, zonedTimeToInstant } from './availability';
+import { isCalendarDate, workingDayBounds, zonedTimeToInstant } from '../common/time/zoned-time';
+import { buildSlots } from './availability';
 
 const KYIV = 'Europe/Kyiv';
 const iso = (d: Date) => d.toISOString();
