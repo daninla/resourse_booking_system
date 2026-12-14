@@ -11,6 +11,7 @@ import { workingDayBounds } from '../common/time/zoned-time';
 import { BookedInterval, buildSlots } from './availability';
 import { AvailabilityDto } from './dto/availability.dto';
 import type { Prisma, Resource } from '../generated/prisma/client';
+import { bookingEvent, BookingEventsService } from '../events/booking-events.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateResourceDto } from './dto/create-resource.dto';
 import { ListResourcesQuery } from './dto/list-resources.query';
@@ -23,7 +24,7 @@ const resourceCursor = z.object({ name: z.string().max(100), id: z.uuid() });
 export interface DeactivationResult {
   resource: Resource;
   /** Bookings cancelled because the resource was deactivated (empty for any other update). */
-  cancelledBookings: { id: string; userId: string }[];
+  cancelledBookings: { id: string; userId: string; startAt: Date; endAt: Date }[];
 }
 
 @Injectable()
@@ -31,6 +32,7 @@ export class ResourcesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly events: BookingEventsService,
   ) {}
 
   async list(query: ListResourcesQuery, actor: AuthUser): Promise<ResourcePageDto> {
@@ -135,7 +137,7 @@ export class ResourcesService {
    * resource FOR SHARE and re-checks is_active.
    */
   async update(id: string, dto: UpdateResourceDto, actor: AuthUser): Promise<DeactivationResult> {
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const [current] = await tx.$queryRaw<{ is_active: boolean }[]>`
         SELECT is_active FROM resources WHERE id = ${id}::uuid FOR UPDATE`;
       if (!current) throw notFound();
@@ -167,12 +169,12 @@ export class ResourcesService {
 
       let cancelledBookings: DeactivationResult['cancelledBookings'] = [];
       if (current.is_active && isActive === false) {
-        cancelledBookings = await tx.$queryRaw<{ id: string; userId: string }[]>`
+        cancelledBookings = await tx.$queryRaw<DeactivationResult['cancelledBookings']>`
           UPDATE bookings
              SET status = 'CANCELLED', cancelled_at = now(), cancelled_by = ${actor.id}::uuid,
                  updated_at = now()
            WHERE resource_id = ${id}::uuid AND status = 'ACTIVE' AND start_at > now()
-          RETURNING id, user_id AS "userId"`;
+          RETURNING id, user_id AS "userId", start_at AS "startAt", end_at AS "endAt"`;
         entries.push(
           {
             actorId: actor.id,
@@ -203,6 +205,11 @@ export class ResourcesService {
       await this.audit.record(tx, ...entries);
       return { resource, cancelledBookings };
     });
+    // After commit only: subscribers must never see a change that was rolled back.
+    this.events.publish(
+      ...result.cancelledBookings.map((b) => bookingEvent('cancelled', { ...b, resourceId: id })),
+    );
+    return result;
   }
 }
 
