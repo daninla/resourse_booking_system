@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ChevronLeft, ChevronRight, Radio } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { toast } from 'sonner';
 import type { ResourceDto } from '@/api/generated/model';
 import { useResourcesAvailability, useResourcesGet } from '@/api/generated/resources/resources';
 import { BookingDialog } from '@/components/BookingDialog';
@@ -13,11 +14,13 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBookingEvents } from '@/hooks/useBookingEvents';
 import { useCreateBooking } from '@/hooks/useBookingMutations';
+import { useUserTimeZone } from '@/hooks/useTimeZones';
+import { bookingIntervalError } from '@/lib/booking-rules';
 import { errorMessage } from '@/lib/errors';
 import { RESOURCE_TYPE_LABEL } from '@/lib/labels';
 import { invalidateAvailability } from '@/lib/query-keys';
 import { rangeBounds, selectSlot, type SlotRange } from '@/lib/slot-selection';
-import { formatDayLabel, formatDuration, formatInZone, shiftDate, todayInZone } from '@/lib/time';
+import { formatDayLabel, formatDuration, formatTimeRange, officeHint, shiftDate, todayInZone, zonesAgree } from '@/lib/time';
 
 const HORIZON_DAYS = 30;
 
@@ -38,6 +41,8 @@ export function ResourcePage() {
 
 function ResourceSchedule({ resource }: { resource: ResourceDto }) {
   const queryClient = useQueryClient();
+  const userTz = useUserTimeZone();
+  const sameZone = zonesAgree(userTz, resource.timezone);
   const today = todayInZone(resource.timezone);
   const [date, setDate] = useState(today);
   const [selection, setSelection] = useState<SlotRange | null>(null);
@@ -60,12 +65,20 @@ function ResourceSchedule({ resource }: { resource: ResourceDto }) {
   };
   const lastDay = shiftDate(today, HORIZON_DAYS);
   const bounds = selection ? rangeBounds(slots, selection) : null;
+  const hint = bounds && officeHint(bounds.startAt, bounds.endAt, userTz, resource.timezone);
   const summary = bounds
-    ? `${formatDayLabel(date)}, ${formatInZone(bounds.startAt, resource.timezone, 'HH:mm')}–${formatInZone(bounds.endAt, resource.timezone, 'HH:mm')} · ${formatDuration(bounds.minutes)}`
+    ? `${formatDayLabel(date)}, ${formatTimeRange(bounds.startAt, bounds.endAt, userTz)}${hint ? ` (${hint})` : ''} · ${formatDuration(bounds.minutes)}`
     : '';
 
   const confirm = (title: string) => {
     if (!bounds) return;
+    // The grid only offers valid ranges, but the clock moves on while the dialog is open.
+    const invalid = bookingIntervalError(resource, bounds.startAt, bounds.endAt);
+    if (invalid) {
+      setDialogOpen(false);
+      toast.error(invalid);
+      return;
+    }
     setDialogOpen(false);
     setSelection(null);
     createBooking.mutate(
@@ -87,7 +100,11 @@ function ResourceSchedule({ resource }: { resource: ResourceDto }) {
           <p className="text-sm text-muted-foreground">
             {RESOURCE_TYPE_LABEL[resource.type]} · місць: {resource.capacity} · працює {resource.workingHours.start}–{resource.workingHours.end}
           </p>
-          <p className="text-xs text-muted-foreground">Час указано за часовим поясом ресурсу: {resource.timezone}</p>
+          <p className="text-xs text-muted-foreground" data-testid="tz-note">
+            {sameZone
+              ? `Час указано за часовим поясом офісу: ${resource.timezone}`
+              : `Час указано за вашим поясом (${userTz}); дрібним — час офісу (${resource.timezone}). Дати — за календарем офісу.`}
+          </p>
         </div>
         <Badge variant={live ? 'secondary' : 'outline'} className="gap-1.5" data-testid="live-indicator" data-live={live}>
           <Radio className={live ? 'size-3 text-emerald-600' : 'size-3'} aria-hidden />
@@ -123,7 +140,12 @@ function ResourceSchedule({ resource }: { resource: ResourceDto }) {
           <AlertDescription>{errorMessage(availability.error)}</AlertDescription>
         </Alert>
       ) : (
-        <SlotGrid slots={slots} selection={selection} onSelect={(i) => setSelection((cur) => selectSlot(slots, cur, i))} />
+        <SlotGrid
+          slots={slots}
+          selection={selection}
+          userTimeZone={userTz}
+          onSelect={(i) => setSelection((cur) => selectSlot(slots, cur, i))}
+        />
       )}
 
       <div className="sticky bottom-0 flex min-h-14 flex-wrap items-center justify-between gap-3 border-t bg-background/95 py-3 backdrop-blur">

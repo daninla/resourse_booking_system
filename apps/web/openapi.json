@@ -53,6 +53,94 @@
         ]
       }
     },
+    "/api/users": {
+      "get": {
+        "operationId": "Users_list",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Case-insensitive substring of the e-mail",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "`nextCursor` from the previous page",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR | INVALID_CURSOR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Users ordered by e-mail (admin, cursor pagination); for the bookings filter",
+        "tags": [
+          "users"
+        ]
+      }
+    },
     "/api/auth/register": {
       "post": {
         "operationId": "Auth_register",
@@ -659,6 +747,126 @@
         ]
       }
     },
+    "/api/audit": {
+      "get": {
+        "operationId": "Audit_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "`nextCursor` from the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entity",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "resource",
+                "booking",
+                "user"
+              ]
+            }
+          },
+          {
+            "name": "entityId",
+            "required": false,
+            "in": "query",
+            "description": "History of one entity (with `entity`)",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "actorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "required": false,
+            "in": "query",
+            "description": "Exact action name",
+            "schema": {
+              "example": "booking.cancelled",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR | INVALID_CURSOR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Audit log, newest first (admin, cursor pagination)",
+        "tags": [
+          "audit"
+        ]
+      }
+    },
     "/api/bookings": {
       "get": {
         "operationId": "Bookings_listAll",
@@ -877,7 +1085,7 @@
         ]
       }
     },
-    "/api/bookings/my": {
+    "/api/bookings/me": {
       "get": {
         "operationId": "Bookings_listMine",
         "parameters": [
@@ -1022,7 +1230,7 @@
         ]
       },
       "patch": {
-        "description": "Atomic: the same booking moves to the new interval, or nothing changes.",
+        "description": "Atomic: the same booking moves to the new interval (and resource), or nothing changes.",
         "operationId": "Bookings_reschedule",
         "parameters": [
           {
@@ -1121,7 +1329,7 @@
             "bearer": []
           }
         ],
-        "summary": "Reschedule a booking (author only)",
+        "summary": "Reschedule a booking (author only): new time and/or another resource",
         "tags": [
           "bookings"
         ]
@@ -1213,6 +1421,85 @@
           "bookings"
         ]
       }
+    },
+    "/api/reports/utilization": {
+      "get": {
+        "description": "Bookings partly outside the period count only inside it. Working hours are taken in each resource's own time zone. The period may span at most 366 days.",
+        "operationId": "Reports_utilization",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "Period start, inclusive (ISO 8601 with offset)",
+            "schema": {
+              "example": "2026-12-01T00:00:00Z",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "Period end, exclusive",
+            "schema": {
+              "example": "2027-01-01T00:00:00Z",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UtilizationReportDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Utilization per resource over [from, to) (admin, raw SQL: CTE + RANK)",
+        "tags": [
+          "reports"
+        ]
+      }
     }
   },
   "info": {
@@ -1254,28 +1541,33 @@
           "time"
         ]
       },
-      "RegisterDto": {
+      "ErrorResponseDto": {
         "type": "object",
         "properties": {
-          "email": {
+          "code": {
             "type": "string",
-            "example": "user@example.com"
+            "example": "VALIDATION_ERROR"
           },
-          "password": {
+          "message": {
             "type": "string",
-            "minLength": 8,
-            "maxLength": 128,
-            "example": "correct horse battery"
+            "example": "Validation failed"
           },
-          "timezone": {
-            "type": "string",
-            "example": "Europe/Kyiv",
-            "description": "IANA time zone; defaults to Europe/Kyiv. The browser sends its own."
+          "details": {
+            "type": "object",
+            "description": "Extra context, e.g. per-field validation errors",
+            "example": [
+              {
+                "field": "email",
+                "messages": [
+                  "email must be an email"
+                ]
+              }
+            ]
           }
         },
         "required": [
-          "email",
-          "password"
+          "code",
+          "message"
         ]
       },
       "UserRole": {
@@ -1321,6 +1613,49 @@
           "createdAt"
         ]
       },
+      "UserPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "RegisterDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "user@example.com"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "example": "correct horse battery"
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Europe/Kyiv",
+            "description": "IANA time zone; defaults to Europe/Kyiv. The browser sends its own."
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
       "AuthResponseDto": {
         "type": "object",
         "properties": {
@@ -1346,35 +1681,6 @@
           "tokenType",
           "expiresIn",
           "user"
-        ]
-      },
-      "ErrorResponseDto": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "example": "VALIDATION_ERROR"
-          },
-          "message": {
-            "type": "string",
-            "example": "Validation failed"
-          },
-          "details": {
-            "type": "object",
-            "description": "Extra context, e.g. per-field validation errors",
-            "example": [
-              {
-                "field": "email",
-                "messages": [
-                  "email must be an email"
-                ]
-              }
-            ]
-          }
-        },
-        "required": [
-          "code",
-          "message"
         ]
       },
       "LoginDto": {
@@ -1662,6 +1968,93 @@
           }
         }
       },
+      "AuditActorDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email"
+        ]
+      },
+      "AuditLogDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "example": "booking.cancelled"
+          },
+          "entity": {
+            "type": "string",
+            "enum": [
+              "resource",
+              "booking",
+              "user"
+            ]
+          },
+          "entityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor": {
+            "nullable": true,
+            "description": "Null for system actions",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AuditActorDto"
+              }
+            ]
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "entity",
+          "entityId",
+          "actor",
+          "payload",
+          "createdAt"
+        ]
+      },
+      "AuditPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditLogDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
       "BookingStatus": {
         "type": "string",
         "enum": [
@@ -1852,6 +2245,11 @@
       "RescheduleBookingDto": {
         "type": "object",
         "properties": {
+          "resourceId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Move to another resource; omitted = keep the current one"
+          },
           "startAt": {
             "type": "string",
             "example": "2027-03-10T12:00:00Z"
@@ -1869,6 +2267,83 @@
         "required": [
           "startAt",
           "endAt"
+        ]
+      },
+      "UtilizationRowDto": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ResourceType"
+              }
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "bookingsCount": {
+            "type": "number",
+            "description": "Active bookings overlapping the period"
+          },
+          "bookedHours": {
+            "type": "number",
+            "description": "Booked hours, counted only inside the period"
+          },
+          "availableHours": {
+            "type": "number",
+            "description": "Working hours of the resource inside the period (its own time zone, DST-aware)"
+          },
+          "utilizationPct": {
+            "type": "number",
+            "description": "bookedHours / availableHours, percent, 1 decimal"
+          },
+          "rankInType": {
+            "type": "number",
+            "description": "RANK() by utilization within the resource type (1 = busiest; ties share a rank)"
+          }
+        },
+        "required": [
+          "resourceId",
+          "name",
+          "type",
+          "isActive",
+          "bookingsCount",
+          "bookedHours",
+          "availableHours",
+          "utilizationPct",
+          "rankInType"
+        ]
+      },
+      "UtilizationReportDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UtilizationRowDto"
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "items"
         ]
       }
     }

@@ -3,8 +3,9 @@ import { toast } from 'sonner';
 import { bookingsCancel, bookingsCreate, bookingsReschedule } from '@/api/generated/bookings/bookings';
 import type { AvailabilityDto, BookingDto, BookingPageDto, CreateBookingDto } from '@/api/generated/model';
 import { getResourcesAvailabilityQueryKey } from '@/api/generated/resources/resources';
+import type { RescheduleTarget } from '@/components/RescheduleDialog';
 import { errorMessage } from '@/lib/errors';
-import { invalidateAvailability, invalidateMyBookings } from '@/lib/query-keys';
+import { invalidateAvailability, invalidateMyBookings, isMyBookingsQuery } from '@/lib/query-keys';
 
 /** Marks slots of a booking that the server has not confirmed yet. */
 export const OPTIMISTIC_BOOKING_ID = 'optimistic';
@@ -54,7 +55,7 @@ function patchMyBookings(
   bookingId: string,
   update: (b: BookingDto) => BookingDto,
 ): () => void {
-  const filter = { predicate: (q: { queryKey: QueryKey }) => q.queryKey.includes('/api/bookings/my') };
+  const filter = { predicate: (q: { queryKey: QueryKey }) => isMyBookingsQuery(q.queryKey) };
   const snapshot = queryClient.getQueriesData<MyPages>(filter);
   queryClient.setQueriesData<MyPages>(filter, (old) =>
     old && {
@@ -70,7 +71,7 @@ export function useCancelBooking() {
   return useMutation({
     mutationFn: (booking: BookingDto) => bookingsCancel(booking.id),
     onMutate: async (booking) => {
-      await queryClient.cancelQueries({ predicate: (q) => q.queryKey.includes('/api/bookings/my') });
+      await queryClient.cancelQueries({ predicate: (q) => isMyBookingsQuery(q.queryKey) });
       const rollback = patchMyBookings(queryClient, booking.id, (b) => ({ ...b, status: 'CANCELLED', cancelledAt: new Date().toISOString() }));
       return { rollback };
     },
@@ -87,11 +88,21 @@ export function useCancelBooking() {
 export function useRescheduleBooking() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ booking, startAt, endAt }: { booking: BookingDto; startAt: string; endAt: string }) =>
-      bookingsReschedule(booking.id, { startAt, endAt }),
-    onMutate: async ({ booking, startAt, endAt }) => {
-      await queryClient.cancelQueries({ predicate: (q) => q.queryKey.includes('/api/bookings/my') });
-      const rollback = patchMyBookings(queryClient, booking.id, (b) => ({ ...b, startAt, endAt }));
+    mutationFn: ({ booking, target }: { booking: BookingDto; target: RescheduleTarget }) =>
+      bookingsReschedule(booking.id, {
+        startAt: target.startAt,
+        endAt: target.endAt,
+        ...(target.resource.id !== booking.resourceId && { resourceId: target.resource.id }),
+      }),
+    onMutate: async ({ booking, target }) => {
+      await queryClient.cancelQueries({ predicate: (q) => isMyBookingsQuery(q.queryKey) });
+      const rollback = patchMyBookings(queryClient, booking.id, (b) => ({
+        ...b,
+        startAt: target.startAt,
+        endAt: target.endAt,
+        resourceId: target.resource.id,
+        resource: target.resource,
+      }));
       return { rollback };
     },
     onError: (error, _vars, ctx) => {
@@ -99,7 +110,11 @@ export function useRescheduleBooking() {
       toast.error(errorMessage(error));
     },
     onSuccess: () => toast.success('Бронювання перенесено'),
-    onSettled: (_d, _e, { booking }) =>
-      Promise.all([invalidateMyBookings(queryClient), invalidateAvailability(queryClient, booking.resourceId)]),
+    onSettled: (_d, _e, { booking, target }) =>
+      Promise.all([
+        invalidateMyBookings(queryClient),
+        invalidateAvailability(queryClient, booking.resourceId),
+        invalidateAvailability(queryClient, target.resource.id),
+      ]),
   });
 }

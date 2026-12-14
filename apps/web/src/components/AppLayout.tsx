@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, LogOut } from 'lucide-react';
+import { useRef } from 'react';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router';
 import { authLogout } from '@/api/generated/auth/auth';
 import { sessionStore } from '@/api/http';
@@ -16,6 +17,8 @@ export function AppLayout() {
   const session = useSession();
   const location = useLocation();
   const queryClient = useQueryClient();
+  // Explicit logout: no "come back here" for whoever signs in next (unlike an expired session).
+  const loggedOut = useRef(false);
 
   if (session.status === 'loading') {
     return (
@@ -26,11 +29,12 @@ export function AppLayout() {
     );
   }
   if (session.status === 'anonymous') {
-    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+    return <Navigate to="/login" replace state={loggedOut.current ? null : { from: location.pathname + location.search }} />;
   }
 
   const logout = async () => {
     await authLogout().catch(() => undefined);
+    loggedOut.current = true;
     sessionStore.signOut();
     queryClient.clear();
   };
@@ -50,6 +54,11 @@ export function AppLayout() {
             <NavLink to="/bookings" className={navClass}>
               Мої бронювання
             </NavLink>
+            {session.user.role === 'ADMIN' && (
+              <NavLink to="/admin" className={navClass}>
+                Адмінка
+              </NavLink>
+            )}
           </nav>
           <div className="ml-auto flex items-center gap-3">
             <span className="hidden text-sm text-muted-foreground sm:inline" data-testid="current-user">

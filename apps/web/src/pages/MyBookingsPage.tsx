@@ -13,7 +13,8 @@ import { useCancelBooking, useRescheduleBooking } from '@/hooks/useBookingMutati
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll';
 import { errorMessage } from '@/lib/errors';
 import { BOOKING_STATUS_LABEL, RESOURCE_TYPE_LABEL } from '@/lib/labels';
-import { formatRange } from '@/lib/time';
+import { useUserTimeZone } from '@/hooks/useTimeZones';
+import { formatRange, officeHint } from '@/lib/time';
 
 /** Same rule as the API (BookingPolicy): authors may cancel until 15 minutes before the start. */
 const CANCEL_CUTOFF_MS = 15 * 60_000;
@@ -21,6 +22,7 @@ const CANCEL_CUTOFF_MS = 15 * 60_000;
 export function MyBookingsPage() {
   const [scope, setScope] = useState<BookingsListMineScope>('upcoming');
   const [moving, setMoving] = useState<BookingDto | null>(null);
+  const userTz = useUserTimeZone();
   const query = useBookingsListMineInfinite(
     { scope, limit: 10 },
     { query: { initialPageParam: undefined, getNextPageParam: (last) => last.nextCursor ?? undefined } },
@@ -67,8 +69,10 @@ export function MyBookingsPage() {
                       <Link to={`/resources/${b.resourceId}`} className="underline-offset-4 hover:underline">
                         {b.resource?.name}
                       </Link>
-                      {b.resource && ` · ${RESOURCE_TYPE_LABEL[b.resource.type]}`} · {formatRange(b.startAt, b.endAt, tz)}
-                      <span className="text-xs"> ({tz})</span>
+                      {b.resource && ` · ${RESOURCE_TYPE_LABEL[b.resource.type]}`} · {formatRange(b.startAt, b.endAt, userTz)}
+                      {officeHint(b.startAt, b.endAt, userTz, tz) && (
+                        <span className="text-xs" data-testid="office-hint"> ({officeHint(b.startAt, b.endAt, userTz, tz)}, {tz})</span>
+                      )}
                     </p>
                   </div>
                   {scope === 'upcoming' && active && (
@@ -115,8 +119,8 @@ export function MyBookingsPage() {
         <RescheduleDialog
           booking={moving}
           onClose={() => setMoving(null)}
-          onConfirm={(startAt, endAt) => {
-            reschedule.mutate({ booking: moving, startAt, endAt });
+          onConfirm={(target) => {
+            reschedule.mutate({ booking: moving, target });
             setMoving(null);
           }}
         />

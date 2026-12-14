@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { errorMessage } from '@/lib/errors';
+import { applyServerErrors } from '@/lib/form-errors';
 import { browserTimeZone } from '@/lib/time';
 
 /** Mirrors the API's rules (RegisterDto / LoginDto), so most mistakes never leave the browser. */
@@ -42,7 +42,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           : await authRegister({ ...values, timezone: browserTimeZone() });
       sessionStore.signIn(auth);
     } catch (error) {
-      setServerError(errorMessage(error));
+      // Field-specific errors (EMAIL_TAKEN, validation details) go under their field.
+      setServerError(applyServerErrors(error, form.setError, ['email', 'password']));
     }
   });
 

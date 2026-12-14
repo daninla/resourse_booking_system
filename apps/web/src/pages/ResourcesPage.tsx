@@ -1,5 +1,5 @@
 import { Search } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useResourcesListInfinite } from '@/api/generated/resources/resources';
 import type { ResourceType } from '@/api/generated/model';
@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDebounced } from '@/hooks/useDebounced';
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll';
+import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { errorMessage } from '@/lib/errors';
 import { RESOURCE_TYPE_LABEL } from '@/lib/labels';
 
@@ -18,9 +19,12 @@ const TYPES: Array<ResourceType | 'ALL'> = ['ALL', 'ROOM', 'DESK', 'EQUIPMENT'];
 const PAGE_SIZE = 12;
 
 export function ResourcesPage() {
-  const [q, setQ] = useState('');
-  const [type, setType] = useState<ResourceType | 'ALL'>('ALL');
-  const search = useDebounced(q.trim());
+  // Filters live in the URL (?q=&type=): they survive a reload and can be shared.
+  const [search, setSearch] = useSearchParamState('q');
+  const [type, setType] = useSearchParamState<ResourceType | 'ALL'>('type', 'ALL');
+  const [q, setQ] = useState(search);
+  const debounced = useDebounced(q.trim());
+  useEffect(() => setSearch(debounced), [debounced, setSearch]);
 
   const params = { limit: PAGE_SIZE, ...(search && { q: search }), ...(type !== 'ALL' && { type }) };
   const query = useResourcesListInfinite(params, {

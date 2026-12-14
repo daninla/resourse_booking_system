@@ -1,6 +1,7 @@
 import type { SlotDto } from '@/api/generated/model';
 import { OPTIMISTIC_BOOKING_ID } from '@/hooks/useBookingMutations';
 import type { SlotRange } from '@/lib/slot-selection';
+import { formatInZone } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
 const STATUS_TEXT: Record<SlotDto['status'], string> = {
@@ -11,17 +12,20 @@ const STATUS_TEXT: Record<SlotDto['status'], string> = {
 };
 
 /**
- * One button per 15-minute slot, labelled with local time of the resource. Keyed by the UTC
- * start: on a DST fall-back day the same local label appears twice.
+ * One button per 15-minute slot, labelled with the user's local time; when the office clock reads
+ * differently, its time is shown underneath. Keyed by the UTC start: on a DST fall-back day the
+ * same local label appears twice.
  */
 export function SlotGrid({
   slots,
   selection,
   onSelect,
+  userTimeZone,
 }: {
   slots: SlotDto[];
   selection: SlotRange | null;
   onSelect: (index: number) => void;
+  userTimeZone: string;
 }) {
   if (slots.length === 0) {
     return <p className="py-8 text-center text-muted-foreground">У цей день ресурс не працює</p>;
@@ -32,6 +36,8 @@ export function SlotGrid({
         const selected = selection !== null && i >= selection.start && i <= selection.end;
         const pending = slot.bookingId === OPTIMISTIC_BOOKING_ID;
         const label = slot.mine ? 'моє бронювання' : STATUS_TEXT[slot.status];
+        const time = formatInZone(slot.startAt, userTimeZone, 'HH:mm');
+        const office = time === slot.local ? null : slot.local;
         return (
           <li key={slot.startAt}>
             <button
@@ -39,7 +45,7 @@ export function SlotGrid({
               disabled={slot.status !== 'FREE'}
               onClick={() => onSelect(i)}
               aria-pressed={selected}
-              aria-label={`${slot.local}, ${label}`}
+              aria-label={`${time}, ${label}${office ? ` (офіс ${office})` : ''}`}
               data-status={slot.status}
               data-mine={slot.mine ? 'true' : undefined}
               className={cn(
@@ -53,7 +59,8 @@ export function SlotGrid({
                 (slot.status === 'PAST' || slot.status === 'TOO_FAR') && 'border-transparent text-muted-foreground/50',
               )}
             >
-              {slot.local}
+              {time}
+              {office && <span className="block text-[10px] leading-tight opacity-70">офіс {office}</span>}
             </button>
           </li>
         );

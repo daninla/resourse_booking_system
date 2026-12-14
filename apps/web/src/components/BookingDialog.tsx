@@ -1,14 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-
-const schema = z.object({
-  title: z.string().trim().min(1, 'Вкажіть назву').max(200, 'Не довше 200 символів'),
-});
+import { bookingFormSchema, type BookingFormValues } from '@/lib/booking-rules';
 
 export function BookingDialog({
   open,
@@ -21,7 +17,7 @@ export function BookingDialog({
   summary: string;
   onConfirm: (title: string) => void;
 }) {
-  const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { title: '' } });
+  const form = useForm<BookingFormValues>({ resolver: zodResolver(bookingFormSchema), defaultValues: { title: '' } });
   const submit = form.handleSubmit(({ title }) => {
     onConfirm(title);
     form.reset();
