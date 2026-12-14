@@ -6,9 +6,9 @@ export const PASSWORD = 'correct horse battery staple';
 
 export const uniqueEmail = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}@e2e.test`;
 
-/** Registers a user through the API and returns the access token. */
+/** Registers a user through the API (zone UTC, like the browser in playwright.config) and returns the access token. */
 export async function registerViaApi(request: APIRequestContext, email: string): Promise<string> {
-  const res = await request.post('/api/auth/register', { data: { email, password: PASSWORD } });
+  const res = await request.post('/api/auth/register', { data: { email, password: PASSWORD, timezone: 'UTC' } });
   expect(res.status(), await res.text()).toBe(201);
   return (await res.json()).accessToken as string;
 }
@@ -25,14 +25,19 @@ function promoteToAdmin(email: string) {
   ], { cwd: new URL('../../..', import.meta.url).pathname, stdio: 'pipe' });
 }
 
-/** Creates a fresh resource (open 08:00–20:00 UTC) so tests never share slots. */
-export async function createResource(request: APIRequestContext): Promise<{ id: string; name: string }> {
+/** A fresh ADMIN: registered, promoted, logged in again (the role is read into the new token). */
+export async function createAdmin(request: APIRequestContext): Promise<{ email: string; token: string }> {
   const email = uniqueEmail('admin');
   await registerViaApi(request, email);
   promoteToAdmin(email);
-  // Log in again: the role is read into the new access token.
   const login = await request.post('/api/auth/login', { data: { email, password: PASSWORD } });
-  const token = (await login.json()).accessToken as string;
+  expect(login.status()).toBe(200);
+  return { email, token: (await login.json()).accessToken as string };
+}
+
+/** Creates a fresh resource (open 08:00–20:00 UTC) so tests never share slots. */
+export async function createResource(request: APIRequestContext): Promise<{ id: string; name: string }> {
+  const { token } = await createAdmin(request);
   const name = `E2E кімната ${randomUUID().slice(0, 6)}`;
   const res = await request.post('/api/resources', {
     headers: { Authorization: `Bearer ${token}` },

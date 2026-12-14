@@ -16,7 +16,7 @@ function deferred<T>() {
 describe('My bookings', () => {
   it('lists bookings with resource and local time of the resource', async () => {
     sessionStore.signIn(auth());
-    server.use(http.get('/api/bookings/my', () => HttpResponse.json({ items: [booking()], nextCursor: null })));
+    server.use(http.get('/api/bookings/me', () => HttpResponse.json({ items: [booking()], nextCursor: null })));
     renderApp('/bookings');
 
     expect(await screen.findByText('Планування')).toBeInTheDocument();
@@ -28,7 +28,7 @@ describe('My bookings', () => {
     sessionStore.signIn(auth());
     const answer = deferred<Response>();
     server.use(
-      http.get('/api/bookings/my', () => HttpResponse.json({ items: [booking()], nextCursor: null })),
+      http.get('/api/bookings/me', () => HttpResponse.json({ items: [booking()], nextCursor: null })),
       http.post('/api/bookings/b1/cancel', () => answer.promise),
     );
     renderApp('/bookings');
@@ -47,7 +47,7 @@ describe('My bookings', () => {
     sessionStore.signIn(auth());
     const cursors: Array<string | null> = [];
     server.use(
-      http.get('/api/bookings/my', ({ request }) => {
+      http.get('/api/bookings/me', ({ request }) => {
         const cursor = new URL(request.url).searchParams.get('cursor');
         cursors.push(cursor);
         return HttpResponse.json(

@@ -42,7 +42,7 @@ describe('Login page', () => {
   it('signs in and returns to the page that required login', async () => {
     server.use(
       http.post('/api/auth/login', () => HttpResponse.json(auth())),
-      http.get('/api/bookings/my', () => HttpResponse.json({ items: [], nextCursor: null })),
+      http.get('/api/bookings/me', () => HttpResponse.json({ items: [], nextCursor: null })),
     );
     sessionStore.signOut();
     const { router } = renderApp('/bookings');

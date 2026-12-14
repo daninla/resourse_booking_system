@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AvailabilityDto } from '@/api/generated/model';
 import { sessionStore } from '@/api/http';
 import { auth, availability, booking, resource } from '@/test/fixtures';
@@ -31,6 +31,10 @@ async function openResource(current: { value: AvailabilityDto }) {
 }
 
 describe('Resource page: slots and booking', () => {
+  // The fixtures are on 2027-01-15; the client re-checks the 30-day horizon before booking.
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-14T12:00:00Z') }));
+  afterEach(() => vi.useRealTimers());
+
   it('shows every slot with its status; only free ones are clickable', async () => {
     await openResource({ value: availability({ '09:30': { status: 'BOOKED' }, '09:00': { status: 'PAST' }, '10:00': { status: 'BOOKED', mine: true, bookingId: 'b1' } }) });
     expect(slot('09:00')).toBeDisabled();

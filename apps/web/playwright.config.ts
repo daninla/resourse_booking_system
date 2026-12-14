@@ -13,6 +13,9 @@ export default defineConfig({
     baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:8080',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    // Registration stores the browser's zone as the user's; UTC matches the UTC test resources,
+    // so slot labels do not depend on the machine running the tests.
+    timezoneId: 'UTC',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
 });
