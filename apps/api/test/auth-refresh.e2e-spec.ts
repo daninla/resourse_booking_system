@@ -143,17 +143,23 @@ describe('Auth: refresh-token rotation, reuse detection, logout (e2e, real Postg
       const tokenHash = hashToken(token);
       let release!: () => void;
       const gate = new Promise<void>((resolve) => (release = resolve));
+      let markLocked!: () => void;
+      const locked = new Promise<void>((resolve) => (markLocked = resolve));
 
       const inFlightRotation = prisma.$transaction(
         async (tx) => {
           await tx.$queryRaw`SELECT id FROM refresh_tokens WHERE token_hash = ${tokenHash} FOR UPDATE`;
+          markLocked();
           await gate;
           await tx.refreshToken.update({ where: { tokenHash }, data: { revokedAt: new Date() } });
         },
         { timeout: 15_000 },
       );
 
-      const concurrent = refresh(token).then((res) => res); // starts the request now
+      // Only now start the HTTP refresh: the row is guaranteed to be locked by us already
+      // (starting it earlier let it occasionally grab the row first and made the test flaky).
+      await locked;
+      const concurrent = refresh(token).then((res) => res);
 
       // Wait until the HTTP refresh is actually blocked on our row lock.
       const deadline = Date.now() + 10_000;
