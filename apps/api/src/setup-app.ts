@@ -1,15 +1,16 @@
 import { INestApplication } from '@nestjs/common';
+import cookieParser from 'cookie-parser';
 import { DocumentBuilder, OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 import { AllExceptionsFilter } from './common/errors/all-exceptions.filter';
 import { ErrorResponseDto } from './common/errors/error-response.dto';
 import { createValidationPipe } from './common/errors/validation';
+import { API_PREFIX } from './config/constants';
 import { dbErrorMapper } from './prisma/db-error.mapper';
-
-export const API_PREFIX = 'api';
 
 /** Global app wiring, shared by main.ts and the e2e tests so both run the same pipeline. */
 export function configureApp(app: INestApplication): void {
   app.setGlobalPrefix(API_PREFIX);
+  app.use(cookieParser());
   app.useGlobalPipes(createValidationPipe());
   app.useGlobalFilters(new AllExceptionsFilter([dbErrorMapper]));
   app.enableShutdownHooks();
@@ -21,6 +22,7 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
     .setDescription('Booking of rooms, desks and equipment')
     .setVersion('1.0')
     .addBearerAuth()
+    .addCookieAuth('refresh_token')
     .build();
   return SwaggerModule.createDocument(app, config, { extraModels: [ErrorResponseDto] });
 }

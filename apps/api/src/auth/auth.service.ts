@@ -12,25 +12,33 @@ import { AuthResponseDto } from './dto/auth-response.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { getDummyHash, hashPassword, verifyPassword } from './password';
+import { IssuedRefreshToken, RefreshTokensService } from './refresh-tokens.service';
+
+/** Body for the client + refresh token for the httpOnly cookie (set by the controller). */
+export interface AuthResult {
+  body: AuthResponseDto;
+  refresh: IssuedRefreshToken;
+}
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly users: UsersService,
+    private readonly refreshTokens: RefreshTokensService,
     private readonly jwt: JwtService,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
-  async register(dto: RegisterDto): Promise<AuthResponseDto> {
+  async register(dto: RegisterDto): Promise<AuthResult> {
     const user = await this.users.create({
       email: dto.email,
       passwordHash: await hashPassword(dto.password),
       timezone: dto.timezone,
     });
-    return this.issueTokens(user);
+    return this.startSession(user);
   }
 
-  async login(dto: LoginDto): Promise<AuthResponseDto> {
+  async login(dto: LoginDto): Promise<AuthResult> {
     const user = await this.users.findByEmail(dto.email);
     // Same work and the same error whether the e-mail is unknown or the password is wrong.
     const valid = await verifyPassword(user?.passwordHash ?? (await getDummyHash()), dto.password);
@@ -41,11 +49,30 @@ export class AuthService {
         HttpStatus.UNAUTHORIZED,
       );
     }
-    return this.issueTokens(user);
+    return this.startSession(user);
   }
 
-  /** Refresh token (httpOnly cookie) is added in the next step. */
-  private async issueTokens(user: User): Promise<AuthResponseDto> {
+  async refresh(rawRefreshToken: string | undefined): Promise<AuthResult> {
+    const { user, next } = await this.refreshTokens.rotate(rawRefreshToken);
+    return { body: await this.accessResponse(user), refresh: next };
+  }
+
+  logout(rawRefreshToken: string | undefined): Promise<void> {
+    return this.refreshTokens.revokeSessionOf(rawRefreshToken);
+  }
+
+  logoutAll(userId: string): Promise<void> {
+    return this.refreshTokens.revokeAllForUser(userId);
+  }
+
+  private async startSession(user: User): Promise<AuthResult> {
+    return {
+      body: await this.accessResponse(user),
+      refresh: await this.refreshTokens.issueForNewSession(user.id),
+    };
+  }
+
+  private async accessResponse(user: User): Promise<AuthResponseDto> {
     const payload: AccessTokenPayload = { sub: user.id, role: user.role };
     return {
       accessToken: await this.jwt.signAsync(payload),
