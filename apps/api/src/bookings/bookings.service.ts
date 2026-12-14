@@ -5,6 +5,7 @@ import { AppException } from '../common/errors/app.exception';
 import { ErrorCode } from '../common/errors/error-codes';
 import { dateToTimeOfDay } from '../common/time/time-of-day';
 import type { Booking } from '../generated/prisma/client';
+import { IdempotencyService } from '../idempotency/idempotency.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   activeLimitReached,
@@ -12,6 +13,7 @@ import {
   assertWithinWorkingHours,
   MAX_ACTIVE_BOOKINGS_PER_USER,
 } from './booking-rules';
+import { BookingDto } from './dto/booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 
 interface LockedResource {
@@ -26,6 +28,7 @@ export class BookingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly idempotency: IdempotencyService,
   ) {}
 
   /**
@@ -38,7 +41,11 @@ export class BookingsService {
    *   by) deactivation's FOR UPDATE: a booking cannot slip in while the resource is deactivated.
    * Lock order (user advisory lock → resource row) is the same everywhere, so no deadlocks.
    */
-  async create(dto: CreateBookingDto, actor: AuthUser): Promise<Booking> {
+  async create(
+    dto: CreateBookingDto,
+    actor: AuthUser,
+    opts: { idempotencyClaimId?: string } = {},
+  ): Promise<Booking> {
     const startAt = new Date(dto.startAt);
     const endAt = new Date(dto.endAt);
     assertValidInterval(startAt, endAt, new Date());
@@ -76,6 +83,10 @@ export class BookingsService {
         entityId: booking.id,
         payload: { resourceId: booking.resourceId, startAt: dto.startAt, endAt: dto.endAt, title: dto.title },
       });
+      // Same transaction: a retry can never see "no stored response" for a committed booking.
+      if (opts.idempotencyClaimId) {
+        await this.idempotency.complete(tx, opts.idempotencyClaimId, 201, BookingDto.from(booking));
+      }
       return booking;
     });
   }
