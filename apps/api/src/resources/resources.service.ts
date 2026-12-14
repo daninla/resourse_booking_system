@@ -5,7 +5,10 @@ import type { AuthUser } from '../common/auth/auth-user';
 import { AppException } from '../common/errors/app.exception';
 import { ErrorCode } from '../common/errors/error-codes';
 import { decodeCursor, toPage } from '../common/pagination/cursor';
-import { timeOfDayToDate } from '../common/time/time-of-day';
+import { dateToTimeOfDay, timeOfDayToDate } from '../common/time/time-of-day';
+import { SLOT_MINUTES } from '../bookings/booking-rules';
+import { BookedInterval, buildSlots, workingDayBounds } from './availability';
+import { AvailabilityDto } from './dto/availability.dto';
 import type { Prisma, Resource } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateResourceDto } from './dto/create-resource.dto';
@@ -62,6 +65,42 @@ export class ResourcesService {
     const resource = await this.prisma.resource.findUnique({ where: { id } });
     if (!resource || (!resource.isActive && actor.role !== 'ADMIN')) throw notFound();
     return resource;
+  }
+
+  /**
+   * Every 15-minute slot of the resource's working day `date` (in the resource time zone).
+   * Overlapping bookings are found with the same `tstzrange &&` test the exclusion constraint
+   * uses, so the query is served by its partial GiST index.
+   */
+  async availability(id: string, date: string, actor: AuthUser): Promise<AvailabilityDto> {
+    const resource = await this.getVisible(id, actor);
+    const workingHours = { start: dateToTimeOfDay(resource.workStart), end: dateToTimeOfDay(resource.workEnd) };
+    const day = workingDayBounds(date, workingHours.start, workingHours.end, resource.timezone);
+
+    const bookings = await this.prisma.$queryRaw<BookedInterval[]>`
+      SELECT id, user_id AS "userId", start_at AS "startAt", end_at AS "endAt"
+        FROM bookings
+       WHERE resource_id = ${id}::uuid
+         AND status = 'ACTIVE'
+         AND tstzrange(start_at, end_at, '[)') && tstzrange(${day.start}::timestamptz, ${day.end}::timestamptz, '[)')
+       ORDER BY start_at`;
+
+    return {
+      resourceId: id,
+      date,
+      timezone: resource.timezone,
+      workingHours,
+      slotMinutes: SLOT_MINUTES,
+      slots: buildSlots({
+        date,
+        workStart: workingHours.start,
+        workEnd: workingHours.end,
+        timeZone: resource.timezone,
+        bookings,
+        now: new Date(),
+        viewerId: actor.id,
+      }),
+    };
   }
 
   async create(dto: CreateResourceDto, actor: AuthUser): Promise<Resource> {

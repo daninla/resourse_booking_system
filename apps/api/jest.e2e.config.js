@@ -1,4 +1,8 @@
 /** e2e tests: test/**\/*.e2e-spec.ts (boot the real Nest app; later steps run them against real PostgreSQL) */
+// Run tests in UTC, like the production container, so nothing passes only because the
+// developer's machine happens to be in Europe/Kyiv. Must be set before workers start.
+process.env.TZ = 'UTC';
+
 module.exports = {
   rootDir: 'test',
   testEnvironment: 'node',

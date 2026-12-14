@@ -1,4 +1,8 @@
 /** Unit tests: src/**\/*.spec.ts */
+// Run tests in UTC, like the production container, so nothing passes only because the
+// developer's machine happens to be in Europe/Kyiv. Must be set before workers start.
+process.env.TZ = 'UTC';
+
 module.exports = {
   rootDir: 'src',
   testEnvironment: 'node',

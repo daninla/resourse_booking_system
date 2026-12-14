@@ -14,6 +14,7 @@ import type { AuthUser } from '../common/auth/auth-user';
 import { CurrentUser } from '../common/auth/current-user.decorator';
 import { Roles } from '../common/auth/roles.decorator';
 import { ErrorResponseDto } from '../common/errors/error-response.dto';
+import { AvailabilityDto, AvailabilityQuery } from './dto/availability.dto';
 import { CreateResourceDto } from './dto/create-resource.dto';
 import { ListResourcesQuery } from './dto/list-resources.query';
 import { ResourceDto, ResourcePageDto } from './dto/resource.dto';
@@ -47,6 +48,24 @@ export class ResourcesController {
     @CurrentUser() user: AuthUser,
   ): Promise<ResourceDto> {
     return ResourceDto.from(await this.resources.getVisible(id, user));
+  }
+
+  @Get(':id/availability')
+  @ApiOperation({
+    summary: 'All 15-minute slots of one working day with their status',
+    description:
+      '`date` is a day in the resource time zone. Slots are real 15-minute intervals: on DST days ' +
+      'the working day is shorter or longer, and local labels may skip or repeat.',
+  })
+  @ApiOkResponse({ type: AvailabilityDto })
+  @ApiBadRequestResponse({ type: ErrorResponseDto, description: 'VALIDATION_ERROR' })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  availability(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: AvailabilityQuery,
+    @CurrentUser() user: AuthUser,
+  ): Promise<AvailabilityDto> {
+    return this.resources.availability(id, query.date, user);
   }
 
   @Post()
