@@ -24,7 +24,11 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
     .addBearerAuth()
     .addCookieAuth('refresh_token')
     .build();
-  return SwaggerModule.createDocument(app, config, { extraModels: [ErrorResponseDto] });
+  return SwaggerModule.createDocument(app, config, {
+    extraModels: [ErrorResponseDto],
+    // "Bookings_create" instead of "BookingsController_create": readable names in the generated client.
+    operationIdFactory: (controllerKey, methodKey) => `${controllerKey.replace(/Controller$/, '')}_${methodKey}`,
+  });
 }
 
 export function setupSwagger(app: INestApplication): OpenAPIObject {
