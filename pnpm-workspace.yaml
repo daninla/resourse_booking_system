@@ -10,3 +10,5 @@ onlyBuiltDependencies:
 ignoredBuiltDependencies:
   - '@parcel/watcher' # optional native watcher for nest --watch; falls back to polling
   - '@scarf/scarf' # install telemetry
+  - cpu-features # optional native speed-up for ssh2 (testcontainers)
+  - protobufjs # postinstall only prints a version notice

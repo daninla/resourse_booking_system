@@ -14,6 +14,10 @@ export const ErrorCode = {
   UNPROCESSABLE_ENTITY: 'UNPROCESSABLE_ENTITY',
   TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
+  // Database integrity (see prisma/db-error.mapper.ts)
+  CONSTRAINT_VIOLATION: 'CONSTRAINT_VIOLATION',
+  BOOKING_OVERLAP: 'BOOKING_OVERLAP',
+  EMAIL_TAKEN: 'EMAIL_TAKEN',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

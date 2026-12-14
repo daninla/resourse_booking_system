@@ -7,6 +7,9 @@ module.exports = {
   // The generated Prisma client imports './x.js' for files that are really './x.ts'.
   moduleNameMapper: { '^(\\.{1,2}/.*)\\.js$': '$1' },
   moduleFileExtensions: ['ts', 'js', 'json'],
+  // Real PostgreSQL via Testcontainers: started once, migrated with the real migrations.
+  globalSetup: '<rootDir>/global-setup.ts',
+  globalTeardown: '<rootDir>/global-teardown.ts',
   setupFiles: ['<rootDir>/setup-env.ts'],
   testTimeout: 60_000,
 };
