@@ -1,0 +1,159 @@
+// Integrity rules Prisma cannot express (exclusion constraint, CHECKs, extensions)
+// live as raw SQL in the migrations: see prisma/migrations/*_init/migration.sql.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "cjs"
+  runtime             = "nodejs"
+  // Explicit: otherwise inferred from tsconfig, which is absent when docker runs postinstall
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  USER
+  ADMIN
+
+  @@map("user_role")
+}
+
+enum ResourceType {
+  ROOM
+  DESK
+  EQUIPMENT
+
+  @@map("resource_type")
+}
+
+enum BookingStatus {
+  ACTIVE
+  CANCELLED
+
+  @@map("booking_status")
+}
+
+model User {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String   @unique @db.Citext
+  passwordHash String   @map("password_hash")
+  role         UserRole @default(USER)
+  /// IANA time zone, e.g. Europe/Kyiv (validated by the application)
+  timezone     String   @default("Europe/Kyiv")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  bookings          Booking[]        @relation("BookingAuthor")
+  cancelledBookings Booking[]        @relation("BookingCanceller")
+  refreshTokens     RefreshToken[]
+  idempotencyKeys   IdempotencyKey[]
+  auditLogs         AuditLog[]
+
+  @@map("users")
+}
+
+model Resource {
+  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  type      ResourceType
+  capacity  Int
+  isActive  Boolean      @default(true) @map("is_active")
+  /// Office time zone the working hours are defined in (IANA)
+  timezone  String       @default("Europe/Kyiv")
+  /// Working hours, same every day, local to `timezone`
+  workStart DateTime     @map("work_start") @db.Time(0)
+  workEnd   DateTime     @map("work_end") @db.Time(0)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  bookings Booking[]
+
+  @@index([type, name])
+  // Substring search: name ILIKE '%q%'
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "resources_name_trgm_idx")
+  @@map("resources")
+}
+
+model Booking {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  resourceId  String        @map("resource_id") @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  /// UTC instant, half-open interval [startAt, endAt)
+  startAt     DateTime      @map("start_at") @db.Timestamptz(3)
+  endAt       DateTime      @map("end_at") @db.Timestamptz(3)
+  status      BookingStatus @default(ACTIVE)
+  title       String
+  cancelledAt DateTime?     @map("cancelled_at") @db.Timestamptz(3)
+  cancelledBy String?       @map("cancelled_by") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  resource  Resource @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+  user      User     @relation("BookingAuthor", fields: [userId], references: [id], onDelete: Restrict)
+  canceller User?    @relation("BookingCanceller", fields: [cancelledBy], references: [id], onDelete: SetNull)
+
+  // "My bookings" keyset pagination + per-user active limit
+  @@index([userId, startAt, id])
+  // Admin list without filters (keyset)
+  @@index([startAt, id])
+  // Admin filter by resource, utilization report
+  @@index([resourceId, startAt, id])
+  @@map("bookings")
+}
+
+model RefreshToken {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  /// sha256 of the token; the token itself is never stored
+  tokenHash    String    @unique @map("token_hash")
+  /// All tokens descending from one login share a family; reuse of a revoked token revokes the family
+  familyId     String    @map("family_id") @db.Uuid
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  replacedById String?   @map("replaced_by_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model IdempotencyKey {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  key          String
+  /// Hash of method + path + body: the same key with a different request is rejected
+  requestHash  String   @map("request_hash")
+  statusCode   Int?     @map("status_code")
+  responseBody Json?    @map("response_body")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
+
+model AuditLog {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Null for system actions (e.g. bookings cancelled by resource deactivation)
+  actorId   String?  @map("actor_id") @db.Uuid
+  action    String
+  entity    String
+  entityId  String   @map("entity_id") @db.Uuid
+  payload   Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt, id])
+  @@index([entity, entityId])
+  @@map("audit_logs")
+}
