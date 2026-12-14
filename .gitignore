@@ -19,4 +19,4 @@ blob-report/
 !.vscode/extensions.json
 
 # Prisma client is generated (pnpm install → postinstall → prisma generate)
-apps/api/src/generated/
+CLAUDE.md
