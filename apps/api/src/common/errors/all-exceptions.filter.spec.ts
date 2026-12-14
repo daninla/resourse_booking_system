@@ -24,17 +24,6 @@ describe('toErrorResponse', () => {
     expect(toErrorResponse(new ForbiddenException()).body.code).toBe('FORBIDDEN');
   });
 
-  it('maps body-parser errors to 400', () => {
-    const e = Object.assign(new Error('Unexpected token'), {
-      status: 400,
-      type: 'entity.parse.failed',
-    });
-    expect(toErrorResponse(e)).toEqual({
-      status: 400,
-      body: { code: 'BAD_REQUEST', message: 'Malformed JSON body' },
-    });
-  });
-
   it('uses registered mappers before falling back to 500', () => {
     const dbError = { kind: 'unique' };
     const mapped = toErrorResponse(dbError, [

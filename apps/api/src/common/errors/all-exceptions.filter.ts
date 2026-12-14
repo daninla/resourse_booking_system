@@ -40,13 +40,6 @@ export function toErrorResponse(exception: unknown, mappers: ErrorMapper[] = [])
     return { status, body: { code: codeForStatus(status), message: httpMessage(exception) } };
   }
 
-  // Express/body-parser errors (malformed JSON, payload too large) carry `status` + `type`.
-  if (isBodyParserError(exception)) {
-    const message =
-      exception.type === 'entity.parse.failed' ? 'Malformed JSON body' : exception.message;
-    return { status: exception.status, body: { code: codeForStatus(exception.status), message } };
-  }
-
   for (const mapper of mappers) {
     const mapped = mapper(exception);
     if (mapped) return mapped;
@@ -67,17 +60,6 @@ function httpMessage(exception: HttpException): string {
     if (typeof message === 'string') return message;
   }
   return exception.message;
-}
-
-function isBodyParserError(e: unknown): e is { status: number; type: string; message: string } {
-  return (
-    typeof e === 'object' &&
-    e !== null &&
-    typeof (e as { status?: unknown }).status === 'number' &&
-    typeof (e as { type?: unknown }).type === 'string' &&
-    (e as { status: number }).status >= 400 &&
-    (e as { status: number }).status < 500
-  );
 }
 
 @Catch()
